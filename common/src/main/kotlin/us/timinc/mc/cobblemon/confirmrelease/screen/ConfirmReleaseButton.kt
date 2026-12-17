@@ -16,8 +16,8 @@ class ConfirmReleaseButton(x: Int, y: Int, cancel: Boolean, onPress: OnPress) :
     companion object {
         private const val WIDTH = 48
         private const val HEIGHT = 16
-        private val cancelTexture = modResource("textures/gui/join_screen_btn_cancel.png")
-        private val proceedTexture = modResource("textures/gui/join_screen_btn_proceed.png")
+        private val cancelTexture = modResource("textures/gui/confirm_screen_btn_cancel.png")
+        private val proceedTexture = modResource("textures/gui/confirm_screen_btn_proceed.png")
     }
 
     private val texture = if (cancel) cancelTexture else proceedTexture

@@ -21,7 +21,7 @@ class ConfirmReleaseScreen(private val packet: ConfirmReleaseReceipt.Packet) :
         private const val TEXT_SCALE = 0.5f
         private const val VISIBLE_LINES = 8
 
-        private val base = modResource("textures/gui/join_screen_base.png")
+        private val base = modResource("textures/gui/confirm_screen_base.png")
         private val backgroundBallResource = cobblemonResource("textures/gui/starterselection/background_poke_ball.png")
         private val platformResource = cobblemonResource("textures/gui/starterselection/platform_base.png")
         private val platformShadow = cobblemonResource("textures/gui/pokedex/platform_shadow.png")
