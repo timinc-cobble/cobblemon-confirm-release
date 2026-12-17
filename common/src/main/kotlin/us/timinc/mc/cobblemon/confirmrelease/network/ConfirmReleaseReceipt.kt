@@ -1,68 +1,101 @@
 package us.timinc.mc.cobblemon.confirmrelease.network
 
+import com.cobblemon.mod.common.api.net.ClientNetworkPacketHandler
+import com.cobblemon.mod.common.api.net.NetworkPacket
+import com.cobblemon.mod.common.api.net.ServerNetworkPacketHandler
 import com.cobblemon.mod.common.pokemon.Pokemon
-import io.wispforest.owo.network.ClientAccess
-import io.wispforest.owo.network.ServerAccess
+import com.cobblemon.mod.common.pokemon.RenderablePokemon
+import net.minecraft.client.Minecraft
+import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.ComponentSerialization
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
 import us.timinc.mc.cobblemon.confirmrelease.ConfirmRelease
+import us.timinc.mc.cobblemon.confirmrelease.ConfirmRelease.modResource
 import us.timinc.mc.cobblemon.confirmrelease.ConfirmRelease.Holders.CONFIRM_RELEASE
-import us.timinc.mc.cobblemon.confirmrelease.ConfirmRelease.Network.sendServerPacket
 import us.timinc.mc.cobblemon.confirmrelease.data.ReleaseGuard
 import us.timinc.mc.cobblemon.confirmrelease.handler.ConfirmReleaseHandler.finishRelease
 import us.timinc.mc.cobblemon.confirmrelease.screen.ConfirmReleaseScreen
 import us.timinc.mc.cobblemon.timcore.Holder
-import us.timinc.mc.cobblemon.timcore.OwoReceipt
-import us.timinc.mc.cobblemon.timcore.TimCore.debugger
-import java.util.*
+import java.util.UUID
 
-object ConfirmReleaseReceipt :
-    OwoReceipt<ConfirmReleaseReceipt.Data, ConfirmReleaseReceipt.Packet, ConfirmReleaseReceipt.Response> {
+object ConfirmReleaseReceipt {
     @JvmRecord
     data class Packet(
-        val id: UUID,
+        val uuid: UUID,
         val name: Component,
         val message: Component,
-    ) {
-        fun accept() {
-            sendServerPacket(Response(id, true))
+        val renderable: RenderablePokemon,
+        override val id: ResourceLocation = ID,
+    ) : NetworkPacket<Packet> {
+        companion object {
+            val ID = modResource("net.packet")
+            fun decode(buffer: RegistryFriendlyByteBuf) = Packet(
+                UUID.fromString(ByteBufCodecs.STRING_UTF8.decode(buffer)),
+                ComponentSerialization.STREAM_CODEC.decode(buffer),
+                ComponentSerialization.STREAM_CODEC.decode(buffer),
+                RenderablePokemon.loadFromBuffer(buffer),
+            )
         }
-
-        fun reject() {
-            sendServerPacket(Response(id, false))
+        override fun encode(buffer: RegistryFriendlyByteBuf) {
+            ByteBufCodecs.STRING_UTF8.encode(buffer, uuid.toString())
+            ComponentSerialization.STREAM_CODEC.encode(buffer, name)
+            ComponentSerialization.STREAM_CODEC.encode(buffer, message)
+            renderable.saveToBuffer(buffer)
         }
+        fun accept() = Response(uuid, true).sendToServer()
+        fun reject() = Response(uuid, false).sendToServer()
     }
 
     @JvmRecord
     data class Response(
-        val id: UUID,
+        val uuid: UUID,
         val accepted: Boolean,
-    )
-
-    class Data(
-        val pokemon: Pokemon,
-        val guard: ReleaseGuard,
-    ) : Holder.ReceiptPacketMaker<Packet> {
-        override fun toPacket(id: UUID) = Packet(id, pokemon.getDisplayName(), Component.translatable(guard.message))
-    }
-
-    override fun handleClient(data: Packet, clientAccess: ClientAccess) {
-        clientAccess.runtime().setScreen(ConfirmReleaseScreen(data))
-    }
-
-    override fun handleServer(data: Response, serverAccess: ServerAccess) {
-        try {
-            val receipt = CONFIRM_RELEASE.pullReceipt(data.id, serverAccess.player)
-            if (!data.accepted) {
-                receipt.player.sendSystemMessage(ConfirmRelease.TranslationComponents.releaseCancelled(receipt.data.pokemon))
-                return
-            }
-            finishRelease(receipt.player, receipt.data.pokemon, data.id)
-        } catch (e: Error) {
-            debugger.debug(e.message ?: "An error occurred while handling ConfirmReleaseReceipt on server.", true)
+        override val id: ResourceLocation = ID,
+    ) : NetworkPacket<Response> {
+        companion object {
+            val ID = modResource("net.response")
+            fun decode(buffer: RegistryFriendlyByteBuf) = Response(
+                UUID.fromString(ByteBufCodecs.STRING_UTF8.decode(buffer)),
+                ByteBufCodecs.BOOL.decode(buffer),
+            )
+        }
+        override fun encode(buffer: RegistryFriendlyByteBuf) {
+            ByteBufCodecs.STRING_UTF8.encode(buffer, uuid.toString())
+            ByteBufCodecs.BOOL.encode(buffer, accepted)
         }
     }
 
-    override val clientPacketClass: Class<Packet> = Packet::class.java
+    class Data(val pokemon: Pokemon, val guard: ReleaseGuard) : Holder.ReceiptPacketMaker<Packet> {
+        override fun toPacket(id: UUID) = Packet(
+            id,
+            pokemon.getDisplayName(),
+            Component.translatable(guard.message),
+            pokemon.asRenderablePokemon(),
+        )
+    }
 
-    override val serverPacketClass: Class<Response> = Response::class.java
+    object HandlePacket : ClientNetworkPacketHandler<Packet> {
+        override fun handle(packet: Packet, client: Minecraft) {
+            client.setScreen(ConfirmReleaseScreen(packet))
+        }
+    }
+
+    object HandleResponse : ServerNetworkPacketHandler<Response> {
+        override fun handle(packet: Response, server: MinecraftServer, player: ServerPlayer) {
+            try {
+                val receipt = CONFIRM_RELEASE.pullReceipt(packet.uuid, player)
+                if (!packet.accepted) {
+                    receipt.player.sendSystemMessage(ConfirmRelease.TranslationComponents.releaseCancelled(receipt.data.pokemon))
+                    return
+                }
+                finishRelease(receipt.player, receipt.data.pokemon, packet.uuid)
+            } catch (e: Error) {
+                ConfirmRelease.debugger.debug(e.message ?: "An error occurred while handling ConfirmReleaseReceipt on server.", true)
+            }
+        }
+    }
 }

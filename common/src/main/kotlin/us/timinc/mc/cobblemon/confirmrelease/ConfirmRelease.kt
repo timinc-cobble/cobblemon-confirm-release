@@ -10,7 +10,8 @@ import us.timinc.mc.cobblemon.confirmrelease.handler.ConfirmReleaseHandler
 import us.timinc.mc.cobblemon.confirmrelease.network.ConfirmReleaseReceipt
 import us.timinc.mc.cobblemon.timcore.AbstractConfig
 import us.timinc.mc.cobblemon.timcore.AbstractMod
-import us.timinc.mc.cobblemon.timcore.AbstractOwoNetwork
+import com.cobblemon.mod.common.NetworkManager
+import com.cobblemon.mod.common.net.PacketRegisterInfo
 import us.timinc.mc.cobblemon.timcore.Holder
 
 const val MOD_ID: String = "confirm_release"
@@ -19,17 +20,14 @@ object ConfirmRelease : AbstractMod<ConfirmRelease.ConfirmReleaseConfig>(MOD_ID,
 
     class ConfirmReleaseConfig : AbstractConfig()
 
-    object Network : AbstractOwoNetwork(modResource("main")) {
-        init {
-            mainChannel.registerClientbound(
-                ConfirmReleaseReceipt.clientPacketClass,
-                ConfirmReleaseReceipt::handleClient
-            )
-            mainChannel.registerServerbound(
-                ConfirmReleaseReceipt.serverPacketClass,
-                ConfirmReleaseReceipt::handleServer
-            )
-        }
+    object Network {
+        lateinit var manager: NetworkManager
+        val s2cPayloads: List<PacketRegisterInfo<*>> = listOf(
+            PacketRegisterInfo(ConfirmReleaseReceipt.Packet.ID, ConfirmReleaseReceipt.Packet::decode, ConfirmReleaseReceipt.HandlePacket)
+        )
+        val c2sPayloads: List<PacketRegisterInfo<*>> = listOf(
+            PacketRegisterInfo(ConfirmReleaseReceipt.Response.ID, ConfirmReleaseReceipt.Response::decode, ConfirmReleaseReceipt.HandleResponse)
+        )
     }
 
     object Holders {
@@ -50,7 +48,11 @@ object ConfirmRelease : AbstractMod<ConfirmRelease.ConfirmReleaseConfig>(MOD_ID,
     init {
         Network
         Holders
-        CobblemonEvents.POKEMON_RELEASED_EVENT_PRE.subscribe(Priority.LOWEST, ConfirmReleaseHandler::handle)
         registerReloadListener(ReleaseGuard.Manager)
+    }
+
+    override fun registerEventHandlers() {
+        super.registerEventHandlers()
+        CobblemonEvents.POKEMON_RELEASED_EVENT_PRE.subscribe(Priority.LOWEST, ConfirmReleaseHandler::handle)
     }
 }

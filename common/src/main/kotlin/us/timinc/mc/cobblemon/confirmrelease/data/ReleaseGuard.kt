@@ -22,7 +22,7 @@ class ReleaseGuard(
     companion object {
         val CODEC: Codec<ReleaseGuard> = RecordCodecBuilder.create { instance ->
             instance.group(
-                PokemonMatcher.CODEC.fieldOf("matcher").forGetter { it.matcher },
+                PokemonMatcher.STRING_CODEC.fieldOf("matcher").forGetter { it.matcher },
                 Codec.INT.fieldOf("priority").forGetter { it.priority },
                 Codec.STRING.fieldOf("message").forGetter { it.message }
             ).apply(instance, ::ReleaseGuard)
@@ -58,5 +58,5 @@ class ReleaseGuard(
         }
     }
 
-    fun matches(pokemon: Pokemon) = matcher.matches(pokemon)
+    fun matches(pokemon: Pokemon): Boolean = matcher.matches(pokemon)
 }
