@@ -1,7 +1,5 @@
 {
-  "matcher": {
-    "properties": "shiny"
-  },
+  "matcher": "shiny",
   "message": "confirm_release.feedback.reasons.shiny",
   "priority": 0
 }
